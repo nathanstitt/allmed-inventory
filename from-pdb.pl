@@ -8,16 +8,19 @@ use Palm::Memo;
 $pdb = new Palm::PDB;
 
 
-    $pdb->Load( "palm-app/pp.pdb" );
+    $pdb->Load( "./InventoryDB.pdb" );
 
     foreach $record ( @{$pdb->{"records"}} ){
-        ( $item, $desc, $um, $qty ) = split( /\|/, $record->{data} );
+#	print $record->{data} . "\n";
+#        ( $item, $desc, $um ) = split(/0/, $record->{data} );
 
-	print unpack("S", $record->{data})."\n";
+ 	($qty,$rest,$desc,$um ) =  unpack("SZ*Z*A*", $record->{data});
 
-        if ( $qty > 0 ){
-            $items{ $item } += $qty;
-        }
+	print $qty."\t".$rest."\t".$desc."\t".$um."\n";
+
+#         if ( $qty > 0 ){
+#             $items{ $item } += $qty;
+#         }
     }
 
 

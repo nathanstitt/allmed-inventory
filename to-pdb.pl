@@ -31,7 +31,8 @@ binmode(FILE);
 for my $recno ( 0 .. $table->last_record()) {
     my %rec = $table->get_record_as_hash($recno) or die $table->errstr();
 
-    next if ( $rec{'ITEM'} =~ /^\_/ );
+    next if ( $rec{'ITEM'} =~ /^\_|^MISC/ );
+
     if ( $rec{'ISBN'}=~m/X/ && $rec{'ONHAND'} == 0 && $rec{'SEQ'}!~/S/ && $rec{'SEQ'}!~/SS/ ) {
 	$rec{'ISBN'}=~m#\d+/\d+/(\d\d)#;
 	if ( $1 && ( ( $1 <= 99 && $1 > 20 ) || $1 <= 3 ) )  {
@@ -49,7 +50,7 @@ for my $recno ( 0 .. $table->last_record()) {
 my @sorted = sort { $a->{'item'} cmp $b->{'item'} } @items;
 
 foreach my $item ( @sorted ) {
-    my $line = pack( 'S',0 ). $item->{'item'} . $sep . $item->{'descrip'} . $sep . $item->{'um'};
+    my $line = pack( 'S',0 ). $item->{'item'} . pack( 'C',0 ) . $item->{'descrip'} . pack( 'C',0 ) . $item->{'um'};
     my $record = $pdb->append_Record;
     $record->{'data'}=$line;
     print FILE $item->{'item'} . $sep . $item->{'descrip'} . $sep . $item->{'um'}."\n";

@@ -66,9 +66,15 @@ typedef struct DBRecordType
 typedef DBRecordType*	DBRecordTypePtr;
 static DBRecordType CurrentRecord;
 
-
+FieldPtr InputField;
+FieldPtr QtyField;
+FormPtr Form;
+ListPtr ItemsList;
 
 void BlankFields( Boolean all );
+Boolean updateItemsList();
+
+Boolean SaveRecord();
 
 /***********************************************************************
  *
@@ -92,46 +98,46 @@ static Err makeUpper(Char * outDstText, Char * inSrcText)
  }
 
 
-static Char* GetField( UInt16 fieldID)
+static Char* GetField( FieldPtr field )
 {
-	FormPtr 	frm;
-	FieldPtr	fld;
-	UInt16		obj;
-	Char		*p;
-	
-	frm = FrmGetActiveForm();
-	obj = FrmGetObjectIndex(frm, fieldID);
-	fld = (FieldPtr)FrmGetObjectPtr(frm, obj);
-	p = FldGetTextPtr(fld);
+	Char *p = FldGetTextPtr(field);
 	return (p ? p : "");
 }
 
+// static Char* GetField( UInt16 fieldID)
+// {
+// 	FieldPtr	fld;
+// 	UInt16		obj;
+// 	Char		*p;
+	
+// 	obj = FrmGetObjectIndex(Form, fieldID);
+// 	fld = (FieldPtr)FrmGetObjectPtr(Form, obj);
+// 	p = FldGetTextPtr(fld);
+// 	return (p ? p : "");
+// }
+
 char * SearchCode(){
-	char *code = GetField(ItemInputField);
+	char *code = GetField( InputField );
 	makeUpper( ItemCode, code );
 	return ItemCode;
 }
 
-Boolean
-shouldSave(){
-	return CurrentRecord.valid;
-}
 
 
 
 
 static FieldPtr SetField(  UInt16 fieldID, MemPtr str)
 {
-	FormPtr 	frm;
+
 	UInt16		obj;
 	FieldPtr	fld;
 	CharPtr		p;
 	VoidHand	h;
 	
-	frm = FrmGetActiveForm();
+	
  
-	obj = FrmGetObjectIndex(frm, fieldID);
-	fld = (FieldPtr)FrmGetObjectPtr(frm, obj);
+	obj = FrmGetObjectIndex(Form, fieldID);
+	fld = (FieldPtr)FrmGetObjectPtr( Form, obj);
 	h = (VoidHand)FldGetTextHandle(fld);
 	if (h == NULL)
 	{
@@ -145,133 +151,140 @@ static FieldPtr SetField(  UInt16 fieldID, MemPtr str)
 	
 	FldSetTextHandle(fld, (Handle)h);
 
-	FrmDrawForm( frm );
+	FrmDrawForm( Form );
 	return fld;
 }
 
-int
-SetCurrentRecord(  char *rec ){
-	UInt8 pos=0;
-	UInt8 lastsep=0;
-
-	if ( ! rec )
-		return false;
-
-	CurrentRecord.qty = *rec;
-
-	for ( pos=0; pos<MAX_DB_REC_CODE; ++pos ){
-		if ( rec[pos+2] != SEPERATOR ){
-			CurrentRecord.code[pos] = rec[pos+2];
-		} else {
-			CurrentRecord.code[pos]='\0';
-			lastsep=pos+3;
-			break;
-		}
-	}
-
-	if ( pos == MAX_DB_REC_CODE )
-		return 1;
-
-	for ( pos=0; pos<MAX_DB_REC_DESC; ++pos ){
-		if ( rec[pos+lastsep] != SEPERATOR ){
-			CurrentRecord.desc[pos] = rec[pos+lastsep];
-		} else {
-			CurrentRecord.desc[pos]='\0';
-			lastsep+=pos+1;
-			break;
-		}
-	}
-
-	if ( pos == MAX_DB_REC_DESC )
-		return 1;
-
-	for ( pos=0; pos<MAX_DB_REC_UM; ++pos ){
-		if ( rec[pos+lastsep] != SEPERATOR ){
-			CurrentRecord.um[pos] = rec[pos+lastsep];
-		} else {
-			CurrentRecord.um[pos]='\0';
-			lastsep+=pos+1;
-			break;
-		}
-	}
-
-	if ( pos == MAX_DB_REC_DESC )
-		return 1;
 
 
-	return 0;
-}
 
-
-static Boolean SelectRecord( UInt16 index  )
+static Boolean SelectRecord( UInt16 index, Boolean set_input )
 {
-	MemHandle		recH;
+	MemHandle recH;
+	char *rec;
+	char qty[5];
+	SaveRecord();
 
 	if ( ( recH = (MemHandle)DmQueryRecord(db, index) ) ) {
-		SetCurrentRecord( MemHandleLock ( recH ) );
+		rec = MemHandleLock ( recH );
+		
+		CurrentRecord.qty = *rec;
+		rec+=2;
+		StrNCopy( CurrentRecord.code, rec, MAX_DB_REC_CODE );
+		rec+=StrLen( CurrentRecord.code )+1;
+		
+		StrNCopy( CurrentRecord.desc, rec, MAX_DB_REC_DESC );
+		rec+=StrLen( CurrentRecord.desc )+1;
+		
+		StrNCopy( CurrentRecord.um, rec, MAX_DB_REC_UM );
+
 		CurrentRecord.index=index;
+
 		MemHandleUnlock( recH );
 		DmReleaseRecord(db, index, false);
+
+
+		SetField( ItemUMField, CurrentRecord.um );
+		SetField( ItemCodeField, CurrentRecord.code );
+		SetField( ItemDescField, CurrentRecord.desc );
+		if ( CurrentRecord.qty ){
+			StrIToA(qty,CurrentRecord.qty);
+			SetField( ItemQtyField,qty );
+		} else {
+			SetField( ItemQtyField,"" );
+		}
+
+
+		if ( set_input ){
+			SetField( ItemInputField, CurrentRecord.code );
+		}
+
+		CurrentRecord.valid=true;
+
+		FldSetDirty( QtyField, false );	
+
+		LstSetSelection( ItemsList, CurrentRecord.index );
+
 		return true;
 	} else {
-		//	ErrAlert( DmGetLastErr() );
+		ErrAlert( DmGetLastErr() );
 		// 		ErrDisplay( "Unable to seek to record that I JUST READ!" );
 		return false;
 	}
 }
 
 
-// static void ListDrawFunc(UInt itemNum, RectanglePtr bounds, CharPtr *data)
-// {
-// 	//	FormPtr     frm = FrmGetActiveForm();
-// 	//	ListPtr     list = FrmGetObjectPtr(frm, FrmGetObjectIndex(frm, ListBoxCtrl ));
-// 	SelectRecord( (UInt16)itemNum );
-// 	WinDrawChars( CurrentRecord.code, StrLen(CurrentRecord.code), bounds->topLeft.x, bounds->topLeft.y);
-// }
+ static void ListDrawFunc(UInt index, RectanglePtr bounds, CharPtr *data)
+ {
 
-
-static void
-FindRecord( char *code ){
-	UInt16 mid = 0;
-	UInt16 btm = 0;
-	UInt16 max = DmNumRecords(db);
-	UInt16 top = max;
-	Boolean stop = false;
-	Int16 res;
-
-//        	char msg[50];
-
-	CurrentRecord.valid=false;
-	while ( top >= btm ) {
-		mid = (UInt16)( (float) ( top + btm ) / 2 + 0.5 );
-			
-		if ( ! top ) {
-			stop = true;
+ 	MemHandle		recH;
+	char *rec;
+// 	FormPtr     frm = FrmGetActiveForm();
+// 	ListPtr     list = FrmGetObjectPtr(frm, FrmGetObjectIndex(frm, ListBoxCtrl ));
+ 	if ( ( recH = (MemHandle)DmQueryRecord(db, index) ) ) {
+		rec=MemHandleLock ( recH );
+		if ( rec ){
+			rec+=2;
+			WinDrawChars( rec, StrLen(rec), bounds->topLeft.x, bounds->topLeft.y);
 		}
+		MemHandleUnlock( recH );
+		DmReleaseRecord(db, index, false);
+	}
+}
 
 
-	
-		if ( ! SelectRecord( mid ) ) {
-			CurrentRecord.valid=false;
-			break;
+static Boolean
+FindRecord( char *code ){
+// 	char 		 msg[50];
+	char 		*rec;
+	MemHandle 	 recH;
+	UInt16 		 mid = 0;
+	UInt16 		 btm = 0;
+	UInt16 		 max = DmNumRecords(db);
+	UInt16 		 top = max;
+	Boolean 	 cont = true;
+	Boolean          ret  = false;
+	Int16 		 res=0;
+
+	while ( cont ) {
+		mid = (UInt16)( (float) ( top + btm ) / 2 + 0.5 );
+
+		if ( ( recH = (MemHandle)DmQueryRecord(db, mid ) ) ) {
+			rec=MemHandleLock ( recH );
+			if ( rec ){
+				res = StrNCompare( rec+2, code, MAX_DB_REC_CODE );
+				if ( ! res ){
+					cont=false;
+					ret=true;
+				} else if ( res < 0 ) {
+					btm = mid+1;
+				} else {
+					top = mid-1;
+				}
+			} else {
+				cont = false;
+			}
+			MemHandleUnlock( recH );
+			DmReleaseRecord(db, mid, false);
+		} else {
+			cont = false;
+			mid = 0;
 		}
 		
-
-		res = StrNCompare( CurrentRecord.code, code, MAX_DB_REC_CODE );
-		if ( ! res ){
-			CurrentRecord.valid=true;
-			break;
+		if ( top < btm ){
+			cont = false;
 		}
+//      		StrPrintF( msg, "%i %i %i %i %s", btm, mid, top, res, rec );
+//      		ErrDisplay( msg );
 
-//    		StrPrintF( msg, "%i %i %i %i %s", btm, mid, top, res, CurrentRecord.code );
-//    		ErrDisplay( msg );
-
-		if ( res < 0 ) {
-			btm = mid+1;
-		} else {
-			top = mid-1;
-		}
 	}
+	if ( ret ){
+		SelectRecord( mid, false );
+	} else {
+		LstSetSelection( ItemsList, mid );
+		CurrentRecord.index=mid;
+	}
+	return ret;
 }
 
 
@@ -305,8 +318,8 @@ Boolean OnDecoderData( Int16 extendedDataLength, Boolean extend )
 	MemHandle		hExtendedData;
 	UInt8			*pExtendedData;
 	Int16			extendedDataType;
-	UInt16			numlines;
-
+	//	UInt16			numlines;
+	Boolean ret=false;
 	if ( extend )	{
 		hExtendedData = MemHandleNew( extendedDataLength );
 		pExtendedData = (UInt8 *)MemHandleLock( hExtendedData );
@@ -324,34 +337,33 @@ Boolean OnDecoderData( Int16 extendedDataLength, Boolean extend )
 	
 	if( status == STATUS_OK ) // if we successfully got the decode data from the API...
 	{
-		FieldPtr 		pField;
+		//FieldPtr 		pField;
 		// Check to see if this scan was a "No Data Read" (indicated by type of zero).
-		if( extendedDataType == 0) {
-			return false;
-		} else {
-		  	/* Set up data display field to display the memory */
-			pField = (FieldPtr)GetObjectPtr(ItemInputField);
+		if( extendedDataType) {
 
-			FldDelete(pField, 0, FldGetTextLength(pField));		// clear out old data
+// 		  	/* Set up data display field to display the memory */
+// 			pField = (FieldPtr)GetObjectPtr(ItemInputField);
+
+ 			FldDelete(InputField, 0, FldGetTextLength(InputField));		// clear out old data
 			// hide field so we don't
 			// see the data scroll in
-			if (extendedDataLength > FldGetMaxChars(pField))	
-				FldEraseField(pField);
+			if (extendedDataLength > FldGetMaxChars(InputField))	
+				FldEraseField(InputField);
 
-			FldInsert(pField, (Char *)&pExtendedData[0], extendedDataLength);
+			FldInsert(InputField, (Char *)&pExtendedData[0], extendedDataLength);
 
 			// move to top of scroll bar
-			numlines = FldCalcFieldHeight((Char *)&pExtendedData[0], SCANDATA_WIDTH);
+			//	numlines = FldCalcFieldHeight((Char *)&pExtendedData[0], SCANDATA_WIDTH);
 
-	
-			FldDrawField(pField);								// show field
+			FldDrawField(InputField);								// show field
+			ret=true;
 		}
 	}
 
 	MemHandleUnlock( hExtendedData );
 	MemHandleFree( hExtendedData );
 
-	return(0);	    			
+	return ret;
 }
 
 void SB (void *ptr, int len) { // it means SwapBytes
@@ -371,14 +383,21 @@ void SB (void *ptr, int len) { // it means SwapBytes
 
 }
 
-Boolean SaveRecord( char *new_qty ){
+Boolean SaveRecord(){
 	void* recPtr;
 	Err err;
-
+	char *new_qty = GetField( QtyField );
 	MemHandle rec;
 
- 	if ( new_qty && StrLen( new_qty ) < 1 )
- 		return false;
+//	ErrDisplay( new_qty );
+
+
+
+//  	if ( ! FldDirty( QtyField ) )
+//  		ErrDisplay( "not dirty" );
+
+  	if ( ! new_qty || StrLen( new_qty ) < 1 ) // || ! FldDirty( QtyField ) )
+  		return false;
 
 	rec = DmGetRecord( db, CurrentRecord.index );
 	
@@ -405,27 +424,14 @@ Boolean SaveRecord( char *new_qty ){
 
 
 static Boolean FindItem( void ){
-	char qty[5];
-  	if ( shouldSave() ){
-  		SaveRecord( GetField( ItemQtyField ) );
-  	}
-  	FindRecord( SearchCode() );
-  	if ( CurrentRecord.valid ){
- 		SetField( ItemUMField, CurrentRecord.um );
- 		SetField( ItemCodeField, CurrentRecord.code );
- 		SetField( ItemDescField, CurrentRecord.desc );
-		if ( CurrentRecord.qty ){
-			StrIToA(qty,CurrentRecord.qty);
-			SetField( ItemQtyField,qty );
-		} else {
-			SetField( ItemQtyField,"" );
-		}
- 		FrmSetFocus(  FrmGetActiveForm() ,
+  	if ( FindRecord( SearchCode() ) ){
+		FrmSetFocus(  FrmGetActiveForm() ,
 			      FrmGetObjectIndex( FrmGetActiveForm(), ItemQtyField ) );
-  	} else {
+	} else {
  		SndPlaySystemSound( sndWarning );
  		BlankFields( false );
  	}
+
 	return true;
 }
 
@@ -463,21 +469,9 @@ static Boolean MainFormDoCommand(UInt16 command)
 }
 
 
-// Boolean updateItemsList(){
-// 	char *item = GetField( ItemQtyField );
-// 	FormPtr     frm=FrmGetActiveForm();
-// 	ListPtr     list = FrmGetObjectPtr(frm, FrmGetObjectIndex(frm, ListBoxCtrl ));
-// 	FindRecord( item );
-// 	LstSetSelection( list, CurrentRecord.index );
-// 	return true;
-// }
 
 static Boolean NewSearch(){
-	if ( shouldSave() ){
- 		SaveRecord( GetField( ItemQtyField ) );
- 	}
 	BlankFields( true );
-
 	return true;
 }
 
@@ -486,8 +480,11 @@ Boolean IncrementQty(){
 	if ( ! 	CurrentRecord.valid ){
 		return false;
 	}
-	StrIToA(qty, StrAToI( GetField( ItemQtyField ) ) + 1 );
+	StrIToA(qty, StrAToI( GetField( QtyField ) ) + 1 );
 	SetField( ItemQtyField,qty );
+
+	FldSetDirty( QtyField, true );
+
 	return true;
 };
 
@@ -497,10 +494,11 @@ Boolean MinusQty(){
 	if ( ! 	CurrentRecord.valid ){
 		return false;
 	}
-	nq = StrAToI( GetField( ItemQtyField ) );
+	nq = StrAToI( GetField( QtyField ) );
 	if ( nq ){
 		StrIToA(qty, nq - 1 );
 		SetField( ItemQtyField,qty );
+		FldSetDirty( QtyField, true );
 		return true;
 	} else {
 		return false;
@@ -508,6 +506,7 @@ Boolean MinusQty(){
 };
 
 void BlankFields( Boolean all ){
+	SaveRecord();
 	CurrentRecord.valid=false;
 	if ( all ){
 		SetField( ItemInputField, "" );
@@ -538,66 +537,63 @@ void BlankFields( Boolean all ){
 static Boolean MainFormHandleEvent(EventPtr event)
 {
 	Boolean 	handled = false;
-	FormType  *form  = FrmGetActiveForm();
+
 	Int16 index;
 
 	if ( event->eType == ctlSelectEvent) {
+		handled=true;
 		switch ( event->data.ctlSelect.controlID ){
 		case FindButton:
-			handled=FindItem();
+			FindItem();
 			break;
 		case QtyPlusButton:
-			handled=true;
 			IncrementQty();
 			break;
 		case QtyMinusButton:
-			handled=true;
 			MinusQty();
 			break;
 		case DoneButton:
-			handled=true;
-			if ( shouldSave() ){
-				SaveRecord( GetField( ItemQtyField ) );
-			}
 			BlankFields( true );
 			break;
 		default:
 			ErrDisplay( "Got Unkown Ctrl Event" );
 		}
 	} else if ( event->eType == scanDecodeEvent ) {
-			OnDecoderData( (Int16)(((ScanEventPtr)event)->scanData.scanGen.data2 ), 
-				((ScanEventPtr)event)->scanData.scanGen.data1 & EXTENDED_DATA_FLAG);
-			handled=FindItem();
-			if ( CurrentRecord.valid ){
-				IncrementQty();
-			}
+		handled=true;
+		if ( OnDecoderData( (Int16)(((ScanEventPtr)event)->scanData.scanGen.data2 ), 
+				    ((ScanEventPtr)event)->scanData.scanGen.data1 & EXTENDED_DATA_FLAG) ){
+			FindItem();
+// 			if ( CurrentRecord.valid ){
+// 				IncrementQty();
+// 			}
+		}
 	} else if ( event->eType == keyDownEvent ) {
-		index = FrmGetFocus( form );
-		switch ( FrmGetObjectId( form, index ) ) {
+		index = FrmGetFocus( Form );
+		switch ( FrmGetObjectId( Form, index ) ) {
 		case ItemInputField:
 			if ( event->data.keyDown.chr == '\n' ) {
-				handled=FindItem();
-			} else {
-// 				updateItemsList();
-				handled=false;
+				FindItem();
 			}
 			break;
 		case ItemQtyField:
-			if ( event->data.keyDown.chr == '\n' ) {	
+			if ( event->data.keyDown.chr == '\n' ) {
 				NewSearch();
-				SetField( ItemInputField, "" );
 			}
-			handled=false;
 			break;
 		};
-		
+	} else if ( event->eType ==  lstSelectEvent){
+		SelectRecord( event->data.lstSelect.selection,true );
 	} else if ( event->eType == menuEvent ) {
 			handled = MainFormDoCommand(event->data.menu.itemID);
 	} else if ( event->eType == frmOpenEvent ) {
-// 		ListPtr list = FrmGetObjectPtr(form,FrmGetObjectIndex(form, ListBoxCtrl ));
-// 		LstSetListChoices(list, NULL, DmNumRecords(db) );
-// 		LstSetDrawFunction(list, (ListDrawDataFuncPtr)ListDrawFunc );
-		FrmDrawForm( form );
+		Form = FrmGetActiveForm();
+		InputField = (FieldPtr)FrmGetObjectPtr(Form, FrmGetObjectIndex( Form, ItemInputField ) );
+		QtyField = (FieldPtr)FrmGetObjectPtr(Form, FrmGetObjectIndex( Form, ItemQtyField ) );
+
+  		ItemsList = FrmGetObjectPtr(Form,FrmGetObjectIndex(Form, ListBoxCtrl ));
+  		LstSetListChoices(ItemsList, NULL, DmNumRecords(db) );
+  		LstSetDrawFunction(ItemsList, (ListDrawDataFuncPtr)ListDrawFunc );
+		FrmDrawForm( Form );
 		handled = true;
 	}
 	
@@ -672,7 +668,6 @@ static Err AppStart(void)
 	Err error;
 
 	FrmGotoForm(MainForm);
-
 
 	// Make sure we're running on Symbol hardware before attempting to 
 	// open the decoder or call any other Scan Manager functions.
@@ -769,21 +764,32 @@ static void AppEventLoop(void)
 {
 	Err		error;
 	EventType	event;
+
 //    	char keyval[5];
 	do {
 		EvtGetEvent(&event, evtWaitForever);
 		
 		if (  event.eType == keyDownEvent ){
 			UInt16 key = event.data.keyDown.chr;
-			if ( 518 == key || 519 == key || 11 == key ){
+
+			if ( 518 == key || 519 == key ){
 				SndPlaySystemSound( sndClick );
 				IncrementQty();
 				continue;
-			} else if ( 517 == key || 516 == key || 12 == key ){
+			} else if ( 517 == key || 516 == key){
 				SndPlaySystemSound( sndClick );
 				MinusQty();
 				continue;
-			}
+			} else if ( 11 == key || 12 == key ){
+				UInt16 indx=CurrentRecord.index;
+				if ( 12==key && CurrentRecord.index ) {
+					indx+=1;
+				} else if ( CurrentRecord.index < DmNumRecords(db) ) {
+					indx-=1;
+				}
+				SelectRecord( indx,true );
+			} 
+			// 11 up 12 down
 //    			StrIToA( keyval , key );
 //    			ErrDisplay( keyval );
 // 			continue;
