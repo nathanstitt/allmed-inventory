@@ -23,9 +23,9 @@
 #define ItemQtyField            1004
 #define DoneButton              1005
 #define ItemUMField             1006
-
+#define DevIdLabel              1007
 #define ItemDescField           1008
-
+#define VersionLabel            1009
 #define ItemCodeField           1010
 #define QtyPlusButton           1011
 #define QtyMinusButton          1012

@@ -1,3 +1,4 @@
+/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: t; c-basic-offset: 8 -*- */
 /******************************************************************************
  *
  * Copyright (c) 1999-2004 PalmSource, Inc. All rights reserved.
@@ -10,6 +11,7 @@
 #include <StringMgr.h>
 #include <PalmTypes.h>
 #include <PalmCompatibility.h>
+#include <DLServer.h>
 #include "inventory.h"
 
 #define  SCANDATA_WIDTH	145
@@ -537,7 +539,7 @@ void BlankFields( Boolean all ){
 static Boolean MainFormHandleEvent(EventPtr event)
 {
 	Boolean 	handled = false;
-
+	char name[15];
 	Int16 index;
 
 	if ( event->eType == ctlSelectEvent) {
@@ -594,6 +596,10 @@ static Boolean MainFormHandleEvent(EventPtr event)
   		LstSetListChoices(ItemsList, NULL, DmNumRecords(db) );
   		LstSetDrawFunction(ItemsList, (ListDrawDataFuncPtr)ListDrawFunc );
 		FrmDrawForm( Form );
+
+		DlkGetSyncInfo( NULL,NULL,NULL,name,NULL,NULL );
+		FrmCopyLabel( Form, DevIdLabel, name );
+
 		handled = true;
 	}
 	
@@ -713,7 +719,7 @@ static Err AppStart(void)
 	}
 
 	CurrentRecord.valid = false;
-
+	CurrentRecord.index = 0;
 	return errNone;
 }
 
@@ -782,9 +788,9 @@ static void AppEventLoop(void)
 				continue;
 			} else if ( 11 == key || 12 == key ){
 				UInt16 indx=CurrentRecord.index;
-				if ( 12==key && CurrentRecord.index ) {
+				if ( 12==key && indx < DmNumRecords(db) ) {
 					indx+=1;
-				} else if ( CurrentRecord.index < DmNumRecords(db) ) {
+				} else if ( indx) {
 					indx-=1;
 				}
 				SelectRecord( indx,true );
