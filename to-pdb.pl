@@ -13,7 +13,7 @@ use strict;
 use XBase;
 use Palm::Memo;
 
-my $dir = "/home/nas/code/palm/inventory";
+my $dir = ".";
 
 my $table = new XBase("$dir/arinvt01.dbf") or die XBase->errstr();
 my @items=();
@@ -34,7 +34,7 @@ for my $recno ( 0 .. $table->last_record()) {
     next if ( $rec{'ITEM'} =~ /^\_/ );
     if ( $rec{'ISBN'}=~m/X/ && $rec{'ONHAND'} == 0 && $rec{'SEQ'}!~/S/ && $rec{'SEQ'}!~/SS/ ) {
 	$rec{'ISBN'}=~m#\d+/\d+/(\d\d)#;
-	if ( $1 && ( ( $1 <= 99 && $1 > 20 ) || $1 <= 2 ) )  {
+	if ( $1 && ( ( $1 <= 99 && $1 > 20 ) || $1 <= 3 ) )  {
 	    next;
 	}
     }
@@ -49,7 +49,7 @@ for my $recno ( 0 .. $table->last_record()) {
 my @sorted = sort { $a->{'item'} cmp $b->{'item'} } @items;
 
 foreach my $item ( @sorted ) {
-    my $line = pack( 'S',3 ). $item->{'item'} . $sep . $item->{'descrip'} . $sep . $item->{'um'};
+    my $line = pack( 'S',0 ). $item->{'item'} . $sep . $item->{'descrip'} . $sep . $item->{'um'};
     my $record = $pdb->append_Record;
     $record->{'data'}=$line;
     print FILE $item->{'item'} . $sep . $item->{'descrip'} . $sep . $item->{'um'}."\n";

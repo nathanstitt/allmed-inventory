@@ -21,11 +21,12 @@
 #define StatusTextBox           1002
 #define ItemQtyLabel            1003
 #define ItemQtyField            1004
-#define ItemUMLabel             1005
+#define DoneButton              1005
 #define ItemUMField             1006
-#define ItemDescLabel           1007
+
 #define ItemDescField           1008
-#define ItemCodeLabel           1009
+
 #define ItemCodeField           1010
 #define QtyPlusButton           1011
 #define QtyMinusButton          1012
+#define ListBoxCtrl             1013
