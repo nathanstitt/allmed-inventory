@@ -508,6 +508,7 @@ Boolean MinusQty(){
 };
 
 void BlankFields( Boolean all ){
+	CurrentRecord.valid=false;
 	if ( all ){
 		SetField( ItemInputField, "" );
 	}
@@ -768,21 +769,26 @@ static void AppEventLoop(void)
 {
 	Err		error;
 	EventType	event;
-
+//    	char keyval[5];
 	do {
 		EvtGetEvent(&event, evtWaitForever);
 		
 		if (  event.eType == keyDownEvent ){
-			switch ( event.data.keyDown.chr ){
-			case 519: //memo
+			UInt16 key = event.data.keyDown.chr;
+			if ( 518 == key || 519 == key || 11 == key ){
+				SndPlaySystemSound( sndClick );
 				IncrementQty();
 				continue;
-			case 516: //cal
+			} else if ( 517 == key || 516 == key || 12 == key ){
+				SndPlaySystemSound( sndClick );
 				MinusQty();
 				continue;
 			}
+//    			StrIToA( keyval , key );
+//    			ErrDisplay( keyval );
+// 			continue;
 		}
-
+		
 		if (SysHandleEvent(&event))
 			continue;
 			
